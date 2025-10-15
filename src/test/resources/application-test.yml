@@ -1,0 +1,14 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Points to a non-existent local endpoint — MockMvc jwt() bypasses real JWT validation
+          jwk-set-uri: http://localhost:9999/.well-known/jwks.json
+
+opa:
+  url: http://localhost:9999/v1/data/lexguard/documents/allow
