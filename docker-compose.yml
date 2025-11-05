@@ -12,6 +12,12 @@ services:
       - postgres_data:/var/lib/postgresql/data
     networks:
       - lexguard-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lexguard_user -d lexguard_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   opa:
     image: openpolicyagent/opa:latest-rootless
