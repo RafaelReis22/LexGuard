@@ -1,0 +1,71 @@
+name: LexGuard CI/CD
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build-and-test:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Build and test with Maven
+        run: mvn -B verify
+
+      - name: Upload JaCoCo coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-report
+          path: target/site/jacoco/
+          if-no-files-found: ignore
+
+  deploy-gcp:
+    name: Deploy to GCP Cloud Run
+    runs-on: ubuntu-latest
+    needs: build-and-test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    permissions:
+      contents: 'read'
+      id-token: 'write'
+
+    steps:
+      - name: 1. Extração do Código Local
+        uses: actions/checkout@v4
+
+      - name: 2. Logon no Google Cloud Sem Senhas (Recomendação de Segurança)
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: 'projects/MEU_PROJETO_ID/locations/global/workloadIdentityPools/github/providers/meu-repo'
+          service_account: 'lexguard-deployer@MEU_PROJETO_ID.iam.gserviceaccount.com'
+
+      - name: 3. Preparando Nuvem e Docker Google
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: 4. Chancelar push na Container Registry
+        run: gcloud auth configure-docker us-central1-docker.pkg.dev
+
+      - name: 5. Compilação via Docker e Upload pra Nuvem Baseada na Commit
+        run: |
+          docker build -t us-central1-docker.pkg.dev/MEU_PROJETO_ID/lexguard-repo/lexguard-api:${{ github.sha }} .
+          docker push us-central1-docker.pkg.dev/MEU_PROJETO_ID/lexguard-repo/lexguard-api:${{ github.sha }}
+
+      - name: 6. Deploy Instantâneo para o Computador Serverless (Cloud Run)
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: 'lexguard-api'
+          region: 'us-central1'
+          image: 'us-central1-docker.pkg.dev/MEU_PROJETO_ID/lexguard-repo/lexguard-api:${{ github.sha }}'
+          env_vars: |
+            AUTH0_ISSUER_URI=https://dev-0tb2ewpdmqns1fkn.us.auth0.com/
