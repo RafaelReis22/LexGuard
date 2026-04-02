@@ -1,0 +1,30 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: lexguard
+
+  datasource:
+    url: jdbc:postgresql://localhost:5439/lexguard_db
+    username: lexguard_user
+    password: lexguard_password
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update # Cria as tabelas automaticamente em dev
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Lê a Issuer URI das variáveis de ambiente (com fallback para o seu Tenant do Auth0)
+          issuer-uri: ${AUTH0_ISSUER_URI:https://dev-0tb2ewpdmqns1fkn.us.auth0.com/}
+          
+opa:
+  url: http://localhost:8181/v1/data/lexguard/documents/allow

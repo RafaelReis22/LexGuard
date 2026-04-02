@@ -1,0 +1,25 @@
+# Java / Spring Boot
+target/
+*.class
+*.log
+*.jar
+*.war
+*.zip
+*.tar.gz
+
+# Frontend / React / Node
+node_modules/
+dist/
+dist-ssr/
+*.local
+.env
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# OPA & Docker Cache
+.opa/
+docker-volumes/

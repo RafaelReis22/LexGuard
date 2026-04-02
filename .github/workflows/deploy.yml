@@ -1,0 +1,46 @@
+name: Deploy GCP Cloud Run
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: 'read'
+      id-token: 'write' # Necessário para o Workload Identity Federation OIDC do Google/GitHub
+
+    steps:
+      - name: 1. Extração do Código Local
+        uses: actions/checkout@v4
+
+      - name: 2. Logon no Google Cloud Sem Senhas (Recomendação de Segurança)
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          # Você trocará as variáveis MEU_PROJETO_ID no portal Google caso realmente acione
+          workload_identity_provider: 'projects/MEU_PROJETO_ID/locations/global/workloadIdentityPools/github/providers/meu-repo'
+          service_account: 'lexguard-deployer@MEU_PROJETO_ID.iam.gserviceaccount.com'
+
+      - name: 3. Preparando Nuvem e Docker Google
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: 4. Chancelar push na Container Registry
+        run: gcloud auth configure-docker us-central1-docker.pkg.dev
+
+      - name: 5. Compilação via Docker e Upload pra Nuvem Baseada na Commit
+        run: |
+          docker build -t us-central1-docker.pkg.dev/MEU_PROJETO_ID/lexguard-repo/lexguard-api:${{ github.sha }} .
+          docker push us-central1-docker.pkg.dev/MEU_PROJETO_ID/lexguard-repo/lexguard-api:${{ github.sha }}
+
+      - name: 6. Deploy Instantâneo para o Computador Serverless (Cloud Run)
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: 'lexguard-api'
+          region: 'us-central1'
+          image: 'us-central1-docker.pkg.dev/MEU_PROJETO_ID/lexguard-repo/lexguard-api:${{ github.sha }}'
+          env_vars: |
+            AUTH0_ISSUER_URI=https://dev-0tb2ewpdmqns1fkn.us.auth0.com/

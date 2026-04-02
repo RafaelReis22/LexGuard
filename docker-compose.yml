@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: lexguard-db
+    environment:
+      POSTGRES_USER: lexguard_user
+      POSTGRES_PASSWORD: lexguard_password
+      POSTGRES_DB: lexguard_db
+    ports:
+      - "5439:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - lexguard-network
+
+  opa:
+    image: openpolicyagent/opa:latest-rootless
+    container_name: lexguard-opa
+    command:
+      - "run"
+      - "--server"
+      - "--log-level=debug"
+      - "/policy"
+    ports:
+      - "8181:8181"
+    volumes:
+      - ./opa:/policy
+    networks:
+      - lexguard-network
+
+  minio:
+    image: minio/minio:latest
+    container_name: lexguard-minio
+    environment:
+      MINIO_ROOT_USER: lexguard_s3_admin
+      MINIO_ROOT_PASSWORD: lexguard_s3_password
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - lexguard-network
+volumes:
+  postgres_data:
+  minio_data:
+
+networks:
+  lexguard-network:
+    driver: bridge
