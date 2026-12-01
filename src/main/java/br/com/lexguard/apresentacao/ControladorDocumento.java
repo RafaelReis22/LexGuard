@@ -1,16 +1,24 @@
 package br.com.lexguard.apresentacao;
 
-import br.com.lexguard.dominio.modelo.Departamento;
+import br.com.lexguard.aplicacao.ServicoDocumento;
+import br.com.lexguard.aplicacao.ServicoDocumento.LinkTemporario;
+import br.com.lexguard.aplicacao.ServicoDocumento.Versao;
+import br.com.lexguard.apresentacao.dto.DocumentoDetalhe;
+import br.com.lexguard.apresentacao.dto.DocumentoRequisicao;
+import br.com.lexguard.apresentacao.dto.DocumentoResumo;
 import br.com.lexguard.dominio.modelo.Documento;
 import br.com.lexguard.dominio.modelo.StatusDocumento;
-import br.com.lexguard.infraestrutura.InjetorOpaHttp;
-import br.com.lexguard.infraestrutura.OpaPayload;
+import br.com.lexguard.dominio.modelo.Usuario;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -18,39 +26,67 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ControladorDocumento {
 
-    private final InjetorOpaHttp opaHttp;
+    private final ServicoDocumento servico;
+
+    @GetMapping
+    public List<DocumentoResumo> listar(@RequestParam(required = false) StatusDocumento status,
+                                        @RequestParam(required = false) String cliente,
+                                        @RequestParam(required = false, name = "q") String busca,
+                                        JwtAuthenticationToken token) {
+        return servico.listar(UsuarioAutenticado.de(token), status, cliente, busca).stream()
+                .map(DocumentoResumo::de)
+                .toList();
+    }
+
+    @GetMapping("/{id}")
+    public DocumentoDetalhe abrir(@PathVariable UUID id, JwtAuthenticationToken token) {
+        Usuario usuario = UsuarioAutenticado.de(token);
+        return detalhe(usuario, servico.buscar(usuario, id));
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public DocumentoDetalhe criar(@Valid @RequestBody DocumentoRequisicao requisicao, JwtAuthenticationToken token) {
+        Usuario usuario = UsuarioAutenticado.de(token);
+        return detalhe(usuario, servico.criar(usuario, requisicao.paraDados()));
+    }
+
+    @PutMapping("/{id}")
+    public DocumentoDetalhe atualizar(@PathVariable UUID id, @Valid @RequestBody DocumentoRequisicao requisicao,
+                                      JwtAuthenticationToken token) {
+        Usuario usuario = UsuarioAutenticado.de(token);
+        return detalhe(usuario, servico.atualizar(usuario, id, requisicao.paraDados()));
+    }
 
     @PostMapping("/{id}/publicar")
-    public ResponseEntity<String> publicarDocumento(@PathVariable String id, JwtAuthenticationToken token) {
-        
-        // Simulação de busca no banco de dados (Em um projeto total, usaria Injeção do Repository)
-        // Vamos fingir que o documento solicitado é Trabalhista e está como Rascunho
-        Documento documentoMockBanco = Documento.builder()
-                .id(UUID.fromString(id))
-                .departamento(Departamento.TRABALHISTA)
-                .status(StatusDocumento.RASCUNHO)
-                .build();
+    public DocumentoDetalhe publicar(@PathVariable UUID id, JwtAuthenticationToken token) {
+        Usuario usuario = UsuarioAutenticado.de(token);
+        return detalhe(usuario, servico.publicar(usuario, id));
+    }
 
-        // 1. Extração da Identidade (Auth0)
-        // No mundo real, preparamos as "Actions/Rules" no painel do Auth0 para embutir variáveis
-        String role = token.getTokenAttributes().getOrDefault("https://lexguard.com/role", "SENIOR_LAWYER").toString();
-        String depto = token.getTokenAttributes().getOrDefault("https://lexguard.com/department", "TRABALHISTA").toString();
+    @GetMapping("/{id}/versoes")
+    public List<Versao> versoes(@PathVariable UUID id, JwtAuthenticationToken token) {
+        return servico.versoes(UsuarioAutenticado.de(token), id);
+    }
 
-        OpaPayload.OpaUser opaUser = OpaPayload.OpaUser.builder()
-                .id(token.getName())
-                .role(role)
-                .department(depto)
-                .build();
-
-        // 2. Juiz de Autorização (OPA)
-        boolean autorizado = opaHttp.isAutorizado("PUBLISH", opaUser, documentoMockBanco);
-
-        // 3. Sentença
-        if (!autorizado) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body("Acesso Negado pelo OPA! Politica de segurança ABAC violada.");
+    @PostMapping(path = "/{id}/arquivo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public DocumentoDetalhe enviarArquivo(@PathVariable UUID id, @RequestParam("arquivo") MultipartFile arquivo,
+                                          JwtAuthenticationToken token) throws IOException {
+        if (arquivo.isEmpty()) {
+            throw new IllegalArgumentException("Escolha um arquivo para enviar.");
         }
+        Usuario usuario = UsuarioAutenticado.de(token);
+        Documento documento = servico.anexarArquivo(usuario, id, arquivo.getOriginalFilename(),
+                arquivo.getContentType(), arquivo.getBytes());
+        return detalhe(usuario, documento);
+    }
 
-        return ResponseEntity.ok("Sucesso! Documento publicado garantido pelo Motor OPA.");
+    @GetMapping("/{id}/download")
+    public LinkTemporario download(@PathVariable UUID id, JwtAuthenticationToken token) {
+        return servico.linkDeDownload(UsuarioAutenticado.de(token), id);
+    }
+
+    private DocumentoDetalhe detalhe(Usuario usuario, Documento documento) {
+        return DocumentoDetalhe.de(documento, servico.permissoes(usuario, documento));
     }
 }
