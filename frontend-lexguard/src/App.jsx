@@ -1,72 +1,83 @@
 import { useAuth0 } from "@auth0/auth0-react";
-import { Shield, FileText, Lock, LogOut } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { useApi } from "./api.js";
+import Layout from "./components/Layout.jsx";
+import Cofre from "./pages/Cofre.jsx";
+import Inicio from "./pages/Inicio.jsx";
 
-function App() {
-  const { loginWithRedirect, logout, user, isAuthenticated, isLoading } = useAuth0();
+const EscritorioContext = createContext(null);
 
-  if (isLoading) {
-    return <div className="auth-container"><div className="glass-panel">Carregando Sistemas de Defesa...</div></div>;
-  }
+/** Usuário logado e documentos que ele pode ler, compartilhados entre menu e páginas. */
+export function useEscritorio() {
+  return useContext(EscritorioContext);
+}
 
-  // Se não estiver logado, exibe painel VIP
-  if (!isAuthenticated) {
-    return (
-      <div className="auth-container">
-        <div className="glass-panel" style={{ textAlign: 'center', maxWidth: '400px' }}>
-          <Shield size={48} color="var(--accent)" style={{ marginBottom: '1.5rem' }} />
-          <h1 style={{ marginBottom: '1rem' }}>LexGuard Access</h1>
-          <p style={{ color: 'var(--text-muted)', marginBottom: '2rem', lineHeight: '1.6' }}>
-            Portal exclusivo para membros do escritório. Acesso restrito a usuários autorizados.
-          </p>
-          <button className="btn-primary" onClick={() => loginWithRedirect()}>
-            <Lock size={18} />
-            Fazer Login Seguro
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  // Dashboard de quem tem o crachá VIP
+function Entrar() {
+  const { loginWithRedirect } = useAuth0();
   return (
-    <div className="dashboard-container">
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '3rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <Shield size={32} color="var(--accent)" />
-          <h2>LexGuard Dashboard</h2>
-        </div>
-        <button className="btn-primary" style={{ background: 'transparent', border: '1px solid var(--border-color)', color: 'white' }} onClick={() => logout({ logoutParams: { returnTo: window.location.origin } })}>
-          <LogOut size={18} />
-          Sair
+    <main className="entrada">
+      <div className="entrada__caixa">
+        <h1 className="entrada__marca">LexGuard</h1>
+        <p>Documentos do escritório com controle de acesso por área e histórico de cada versão.</p>
+        <button type="button" className="btn btn--escuro btn--grande" onClick={() => loginWithRedirect()}>
+          Entrar com a conta do escritório
         </button>
-      </header>
-
-      <div className="glass-panel">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem', marginBottom: '2rem' }}>
-          <img src={user.picture} alt={user.name} style={{ borderRadius: '50%', width: '64px', height: '64px' }}/>
-          <div>
-            <h3>Bem-vindo, {user.name}</h3>
-            <p style={{ color: 'var(--text-muted)' }}>{user.email}</p>
-          </div>
-        </div>
-
-        <hr style={{ borderColor: 'var(--border-color)', margin: '2rem 0' }} />
-
-        <h3>Seus Documentos</h3>
-        <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem', marginBottom: '1.5rem' }}>
-          O token do Spring Boot e OPA está ativo e seguro.
-        </p>
-        
-        <div style={{ background: 'rgba(0,0,0,0.3)', padding: '1.5rem', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <FileText color="var(--accent)" />
-          <div>
-            <h4>Recurso de Apelação Trabalhista - Ref: 98124/2026</h4>
-            <span style={{ fontSize: '0.85rem', color: '#f59e0b' }}>Status: RASCUNHO</span>
-          </div>
-        </div>
+        <small>Acesso restrito a membros do escritório.</small>
       </div>
-    </div>
+    </main>
   );
 }
 
-export default App;
+function Escritorio() {
+  const api = useApi();
+  const [eu, setEu] = useState(null);
+  const [documentos, setDocumentos] = useState(null);
+  const [erro, setErro] = useState(null);
+
+  const recarregar = useCallback(async () => {
+    try {
+      const [usuario, lista] = await Promise.all([api.eu(), api.listar()]);
+      setEu(usuario);
+      setDocumentos(lista);
+      setErro(null);
+    } catch (e) {
+      setErro(e.message);
+    }
+  }, [api]);
+
+  useEffect(() => {
+    recarregar();
+  }, [recarregar]);
+
+  if (erro && !documentos) {
+    return (
+      <main className="entrada">
+        <div className="entrada__caixa">
+          <h1 className="entrada__marca">LexGuard</h1>
+          <p className="alerta alerta--erro">{erro}</p>
+          <button type="button" className="btn btn--escuro" onClick={recarregar}>Tentar de novo</button>
+        </div>
+      </main>
+    );
+  }
+  if (!documentos) return <main className="carregando">Carregando o escritório…</main>;
+
+  return (
+    <EscritorioContext.Provider value={{ eu, documentos, recarregar }}>
+      <Layout>
+        <Routes>
+          <Route path="/" element={<Inicio />} />
+          <Route path="/cofre" element={<Cofre />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Layout>
+    </EscritorioContext.Provider>
+  );
+}
+
+export default function App() {
+  const { isAuthenticated, isLoading } = useAuth0();
+  if (isLoading) return <main className="carregando">Carregando…</main>;
+  return isAuthenticated ? <Escritorio /> : <Entrar />;
+}
