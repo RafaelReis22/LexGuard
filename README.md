@@ -59,8 +59,44 @@ Ao rodar, visite o lançador de métodos oficial para brincar com os `Endpoints`
 
 ---
 
+## 📚 Endpoints da API
+
+Toda rota exige o token do Auth0 e passa pelo OPA antes de tocar no banco ou no cofre. Erros voltam como `{"mensagem": "..."}`.
+
+| Método | Rota | O que faz | Regra do OPA |
+|---|---|---|---|
+| GET | `/api/me` | Usuário logado (papel, área) e se pode abrir peças | CREATE (só consulta) |
+| GET | `/api/documentos?status=&cliente=&q=` | Documentos que o usuário pode ler | READ, por documento |
+| GET | `/api/documentos/{id}` | Documento com as permissões do usuário (`ler`, `editar`, `publicar`) | READ |
+| POST | `/api/documentos` | Abre um rascunho | CREATE |
+| PUT | `/api/documentos/{id}` | Edita título, texto, área, cliente e processo | UPDATE |
+| POST | `/api/documentos/{id}/publicar` | Publica | PUBLISH |
+| GET | `/api/documentos/{id}/versoes` | Versões guardadas pelo Envers, com autor | READ |
+| POST | `/api/documentos/{id}/arquivo` | Envia o arquivo (multipart, campo `arquivo`, até 20 MB) ao cofre S3 | UPDATE |
+| GET | `/api/documentos/{id}/download` | Link assinado de download que expira em 10 minutos | READ |
+| GET | `/api/auditoria/documentos/{id}/historico` | Fotos completas das versões | READ |
+
+Papel, área e nome do usuário vêm das claims `https://lexguard.com/role`, `https://lexguard.com/department` e `https://lexguard.com/name` do JWT (configure numa Action do Auth0). Sem elas, o backend assume advogado sênior do Trabalhista.
+
+---
+
+## 🖥️ Front-end
+
+React + Vite em `frontend-lexguard/`, com visual de escritório: início com busca e rascunhos, cofre por cliente com tabela de documentos e painel lateral (publicar, baixar, versões e quem acessa).
+
+```bash
+cd frontend-lexguard
+cp .env.example .env   # preencha VITE_AUTH0_AUDIENCE com o identificador da API no Auth0
+npm install
+npm run dev            # http://localhost:5173
+```
+
+Sem `VITE_AUTH0_AUDIENCE` o Auth0 entrega um token que não é JWT e a API responde 401. Se o front rodar em outra origem, ajuste `LEXGUARD_CORS_ORIGENS` no backend.
+
+---
+
 ## 🧪 Testes de Confiabilidade Híbrida
-Esqueça simulações fracas. O teste local de integração do LexGuard comanda o motor Docker e ergue containers limpos e isolados do Banco de Dados exclusivamente para atestar resiliência e a prova de autorização OPA via `MockMvc` através da lib **Testcontainers**.
+Esqueça simulações fracas. O teste local de integração do LexGuard comanda o motor Docker e ergue containers limpos e isolados do Banco de Dados exclusivamente para atestar resiliência e a prova de autorização OPA via `MockMvc` através da lib **Testcontainers**. `DocumentosIntegrationTest` cobre os fluxos de documentos com o OPA simulado pelas mesmas regras de `opa/regras.rego`.
 
 ---
 > 🏛️ Criado para atuar silencioso nos ecossistemas rigorosos do Direito e Compliance de proteção de dados.
