@@ -5,6 +5,7 @@ import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
@@ -38,6 +39,8 @@ public class ServicoArmazenamentoS3 {
                 .region(Region.US_EAST_1)
                 .credentialsProvider(credentials)
                 .endpointOverride(URI.create("http://localhost:9000"))
+                // Sem path-style o link assinado sai como bucket.localhost:9000 e o MinIO não resolve
+                .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build())
                 .build();
 
         // Autocriação de Cofre: Tenta ver se temos que criar a "pasta secreta"
@@ -48,25 +51,26 @@ public class ServicoArmazenamentoS3 {
         }
     }
 
-    /**
-     * Recebe um byte[] e atira no interior da Nuvem gerando um URL link expiráve de autodestruição.
-     */
-    public String carregarArquivoEGerarLinkSeguro(String nomeArquivo, byte[] conteudo) {
-        // 1. Upload brutal para a nuvem
+    /** Tempo de vida dos links de download gerados pelo cofre. */
+    public static final Duration VALIDADE_DO_LINK = Duration.ofMinutes(10);
+
+    /** Guarda o arquivo no bucket confidencial sob a chave informada. */
+    public void enviar(String chave, byte[] conteudo, String contentType) {
         s3Client.putObject(PutObjectRequest.builder()
                 .bucket(bucketName)
-                .key(nomeArquivo)
+                .key(chave)
+                .contentType(contentType)
                 .build(), software.amazon.awssdk.core.sync.RequestBody.fromBytes(conteudo));
+    }
 
-        // 2. Criação do Presigned URL com 10 Minutos de validade
+    /** Gera um link assinado (Presigned URL) que expira em {@link #VALIDADE_DO_LINK}. */
+    public String gerarLinkTemporario(String chave) {
         GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
-                .signatureDuration(Duration.ofMinutes(10))
-                .getObjectRequest(builder -> builder.bucket(bucketName).key(nomeArquivo))
+                .signatureDuration(VALIDADE_DO_LINK)
+                .getObjectRequest(builder -> builder.bucket(bucketName).key(chave))
                 .build();
 
         PresignedGetObjectRequest presignedResponse = s3Presigner.presignGetObject(presignRequest);
-        
-        // Retorna a String que vai parar na tela preta React ou Postman depois (Um link de Download)
         return presignedResponse.url().toString();
     }
 }
