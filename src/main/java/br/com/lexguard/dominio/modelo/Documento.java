@@ -40,6 +40,25 @@ public class Documento {
     @Column(name = "dono_atual_id")
     private String donoAtualId;
 
+    @Column(name = "dono_atual_nome")
+    private String donoAtualNome;
+
+    /** Quem fez a última alteração: fica em cada versão auditada, por isso o histórico mostra o autor. */
+    @Column(name = "atualizado_por_nome")
+    private String atualizadoPorNome;
+
+    private String cliente;
+
+    @Column(name = "numero_processo")
+    private String numeroProcesso;
+
+    /** Chave do arquivo no cofre S3; nula enquanto nenhum arquivo foi enviado. */
+    @Column(name = "arquivo_chave")
+    private String arquivoChave;
+
+    @Column(name = "arquivo_nome")
+    private String arquivoNome;
+
     @Column(name = "criado_em")
     private LocalDateTime criadoEm;
 

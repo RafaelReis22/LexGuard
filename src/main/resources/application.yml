@@ -19,6 +19,11 @@ spring:
       hibernate:
         format_sql: true
 
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
+
   security:
     oauth2:
       resourceserver:
@@ -28,3 +33,8 @@ spring:
           
 opa:
   url: http://localhost:8181/v1/data/lexguard/documents/allow
+
+lexguard:
+  cors:
+    # Origens do front que podem chamar a API (separe várias por vírgula)
+    origens: ${LEXGUARD_CORS_ORIGENS:http://localhost:5173}

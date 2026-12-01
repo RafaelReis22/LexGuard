@@ -17,6 +17,8 @@
 
     <properties>
         <java.version>21</java.version>
+        <!-- Docker 29 exige API >= 1.44; o Testcontainers do Boot 3.2 usa 1.32 e não conecta -->
+        <testcontainers.version>1.21.4</testcontainers.version>
     </properties>
 
     <dependencies>

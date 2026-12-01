@@ -1,5 +1,8 @@
 package br.com.lexguard;
 
+import br.com.lexguard.dominio.modelo.Departamento;
+import br.com.lexguard.dominio.modelo.Documento;
+import br.com.lexguard.infraestrutura.RepositorioDocumento;
 import br.com.lexguard.infraestrutura.ServicoArmazenamentoS3;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,7 +19,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.UUID;
@@ -44,6 +47,9 @@ public class LexGuardIntegrationTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private RepositorioDocumento repositorioDocumento;
+
     @Test
     void testeIntegracao_UsuarioSemTokenNaoDeveAtingirOBanco() throws Exception {
         // Se alguém não mandar um token Auth0, Spring Security deve bloquear com "401"
@@ -56,9 +62,14 @@ public class LexGuardIntegrationTest {
         // Mockamos a injeção do JWT Security para simular um Advogado falso sem bater na nuvem do Auth0.
         // Como o OPA não está mockado e estamos no TestContainer, o InjetorOpaHttp dispara erro
         // de conexão local e cai no seu bloco catch (Bloqueio Total).
-        mockMvc.perform(post("/api/documentos/" + UUID.randomUUID() + "/publicar")
+        Documento rascunho = repositorioDocumento.save(Documento.builder()
+                .titulo("Recurso de Apelação")
+                .departamento(Departamento.TRABALHISTA)
+                .build());
+
+        mockMvc.perform(post("/api/documentos/" + rascunho.getId() + "/publicar")
                 .with(jwt().jwt(builder -> builder.claim("https://lexguard.com/role", "ESTAGIARIO"))))
                 .andExpect(status().isForbidden())
-                .andExpect(content().string("Acesso Negado pelo OPA! Politica de segurança ABAC violada."));
+                .andExpect(jsonPath("$.mensagem").value("Acesso Negado pelo OPA! Politica de segurança ABAC violada."));
     }
 }
